@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from difflib import SequenceMatcher
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import asc, desc, func, select
@@ -80,7 +81,18 @@ def list_movies(
     )
 
 
-@router.get("/search", response_model=list[MovieSummary], summary="Search movies by title")
+@router.get("/titles", summary="Get lightweight list of all movie titles for autocomplete")
+def list_movie_titles(db: Session = Depends(get_db)) -> list[dict]:
+    rows = db.execute(
+        select(Movie.id, Movie.title, Movie.release_year).order_by(asc(Movie.title))
+    ).all()
+    return [
+        {"id": r.id, "title": r.title, "release_year": r.release_year}
+        for r in rows
+    ]
+
+
+@router.get("/search", response_model=list[MovieSummary], summary="Search movies by title (with fuzzy typo fallback)")
 def search_movies(
     q: str = Query(..., min_length=1, max_length=200, description="Search query"),
     limit: int = Query(default=15, ge=1, le=50),
@@ -109,6 +121,35 @@ def search_movies(
             -m.popularity,
         ),
     )
+
+    # Fuzzy fallback when substring search returns no matches (e.g. "the dark night" -> "The Dark Knight")
+    if not ranked:
+        all_candidates = db.execute(
+            select(Movie.id, Movie.title, Movie.popularity)
+        ).all()
+        scored: list[tuple[float, float, int]] = []
+        for mid, title, pop in all_candidates:
+            lower_title = title.lower()
+            ratio = SequenceMatcher(None, lower_q, lower_title).ratio()
+            # Boost token overlap so partial fuzzy titles still rank high
+            q_words = set(lower_q.split())
+            t_words = set(lower_title.split())
+            if q_words and t_words:
+                word_hits = sum(
+                    1
+                    for qw in q_words
+                    if any(SequenceMatcher(None, qw, tw).ratio() >= 0.78 for tw in t_words)
+                )
+                ratio = max(ratio, (word_hits / len(q_words)) * 0.85)
+            if ratio >= 0.55:
+                scored.append((ratio, float(pop or 0.0), mid))
+
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        top_ids = [mid for _, _, mid in scored[:limit]]
+        if top_ids:
+            fuzzy_movies = db.scalars(select(Movie).where(Movie.id.in_(top_ids))).all()
+            movie_map = {m.id: m for m in fuzzy_movies}
+            ranked = [movie_map[mid] for mid in top_ids if mid in movie_map]
 
     tmdb_service.enrich_movies(ranked, db, max_fetch=10)
     return [serialize_movie_summary(m) for m in ranked]

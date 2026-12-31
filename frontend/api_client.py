@@ -28,7 +28,7 @@ class BackendAPIError(RuntimeError):
 class MovieAPIClient:
     """Typed client for all CineMatch REST endpoints."""
 
-    def __init__(self, base_url: str | None = None, timeout: float = 12.0) -> None:
+    def __init__(self, base_url: str | None = None, timeout: float = 60.0) -> None:
         self.base_url = (base_url or get_default_api_url()).rstrip("/")
         self.timeout = timeout
 
@@ -89,6 +89,9 @@ class MovieAPIClient:
         if min_rating is not None and min_rating > 0:
             params["min_rating"] = min_rating
         return self._request("GET", "/movies", params=params)
+
+    def get_movie_titles(self) -> list[dict[str, Any]]:
+        return self._request("GET", "/movies/titles")
 
     def search_movies(self, query: str, limit: int = 15) -> list[dict[str, Any]]:
         return self._request("GET", "/movies/search", params={"q": query, "limit": limit})

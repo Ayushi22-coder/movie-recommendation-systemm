@@ -31,6 +31,16 @@ def test_list_search_genres_and_stats(client):
     titles = [m["title"] for m in search_resp.json()]
     assert "Toy Story" in titles and "Toy Story 2" in titles
 
+    # Fuzzy typo search fallback ("the dark night" -> "The Dark Knight")
+    fuzzy_resp = client.get("/movies/search", params={"q": "the dark night"})
+    assert fuzzy_resp.status_code == 200
+    assert any(m["title"] == "The Dark Knight" for m in fuzzy_resp.json())
+
+    # Autocomplete titles endpoint
+    titles_resp = client.get("/movies/titles")
+    assert titles_resp.status_code == 200
+    assert len(titles_resp.json()) == 6
+
     genres_resp = client.get("/movies/genres")
     assert genres_resp.status_code == 200
     assert any(g["genre"] == "Science Fiction" for g in genres_resp.json())

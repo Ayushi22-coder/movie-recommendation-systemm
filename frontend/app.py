@@ -176,37 +176,72 @@ def render_discover_page(client: MovieAPIClient, user_id: str) -> None:
     render_movie_grid(listing["items"], cols_per_row=5, key_prefix="browse")
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def load_title_index(api_url: str) -> list[dict]:
+    """Cache lightweight movie title list for instant autocomplete dropdown."""
+    return MovieAPIClient(base_url=api_url).get_movie_titles()
+
+
 def render_search_recommend_page(client: MovieAPIClient, user_id: str) -> None:
     st.markdown(
         '<div class="cine-hero">'
         "<h1>🔍 Search & ML Recommendations</h1>"
-        "<p>Search any movie by title, inspect details, manage your watchlist, rate it, and discover similar films.</p>"
+        "<p>Pick or type any movie title to inspect details, manage your watchlist, rate it, and discover similar films.</p>"
         "</div>",
         unsafe_allow_html=True,
     )
 
+    try:
+        title_items = load_title_index(client.base_url)
+    except BackendAPIError:
+        title_items = []
+
     c_search, c_topn = st.columns([4, 1.3])
-    with c_search:
-        query = st.text_input(
-            "Search movies by title",
-            placeholder="Try: Inception, Avatar, The Dark Knight, Interstellar...",
-        )
     with c_topn:
         top_n = st.selectbox("Recommendations", options=[5, 10, 15], index=1)
 
-    search_results: list[dict] = []
-    if query.strip():
-        search_results = client.search_movies(query.strip(), limit=15)
-        if not search_results:
-            st.warning(f"No movies matched '{query}'. Try another title.")
-        else:
-            options = {
-                f"{m['title']} ({m.get('release_year') or 'N/A'}) — ★ {m['vote_average']:.1f}": m["id"]
-                for m in search_results
-            }
-            chosen_label = st.selectbox("Select a matching movie:", list(options.keys()))
+    with c_search:
+        if title_items:
+            labels: list[str] = []
+            label_to_id: dict[str, int] = {}
+            id_to_index: dict[int, int] = {}
+            for idx, item in enumerate(title_items):
+                year = item.get("release_year") or "N/A"
+                label = f"{item['title']} ({year})"
+                if label in label_to_id:
+                    label = f"{item['title']} ({year}) [#{item['id']}]"
+                labels.append(label)
+                label_to_id[label] = item["id"]
+                id_to_index[item["id"]] = idx
+
+            current_id = st.session_state.selected_movie_id
+            default_idx = id_to_index.get(current_id) if current_id is not None else None
+
+            chosen_label = st.selectbox(
+                "Search or select a movie",
+                options=labels,
+                index=default_idx,
+                placeholder="Start typing: Inception, The Dark Knight, Avatar...",
+            )
             if chosen_label:
-                st.session_state.selected_movie_id = options[chosen_label]
+                st.session_state.selected_movie_id = label_to_id[chosen_label]
+        else:
+            query = st.text_input(
+                "Search movies by title",
+                placeholder="Try: Inception, Avatar, The Dark Knight, Interstellar...",
+            )
+            if query.strip():
+                search_results = client.search_movies(query.strip(), limit=15)
+                if not search_results:
+                    st.warning(f"No movies matched '{query}'. Try another title.")
+                else:
+                    options = {
+                        f"{m['title']} ({m.get('release_year') or 'N/A'}) — ★ {m['vote_average']:.1f}": m["id"]
+                        for m in search_results
+                    }
+                    chosen_label = st.selectbox("Select a matching movie:", list(options.keys()))
+                    if chosen_label:
+                        st.session_state.selected_movie_id = options[chosen_label]
 
     movie_id = st.session_state.selected_movie_id
     if not movie_id:
@@ -450,7 +485,8 @@ def main() -> None:
         st.session_state.nav_page = selected_nav
 
     try:
-        health = client.health()
+        with st.spinner("Connecting to CineMatch..."):
+            health = client.health()
         backend_ok = health.get("status") == "ok"
     except BackendAPIError:
         backend_ok = False
