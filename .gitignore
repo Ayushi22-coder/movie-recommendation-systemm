@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+data/*.db
+
+# Model artifacts (rebuilt automatically via training script or first run)
+# Keep small metadata if desired; ignore large binary matrices if >50MB
+models/similarity_matrix.npy
+models/*.pkl
+models/*.joblib
+
+# Large raw Kaggle CSVs (re-download via `python scripts/download_dataset.py`)
+# Compact `data/processed/movies_processed.csv` IS tracked so cloud deploys auto-seed.
+data/raw/*.csv
+data/raw/*.part
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

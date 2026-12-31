@@ -1,0 +1,28 @@
+# Render Blueprint for CineMatch Backend API + Managed PostgreSQL
+# Deploy via: https://render.com/docs/blueprint-spec
+
+databases:
+  - name: cinematch-db
+    databaseName: cinematch
+    user: cinematch_user
+    plan: free
+
+services:
+  - type: web
+    name: cinematch-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-backend.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cinematch-db
+          property: connectionString
+      - key: TMDB_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        value: "*"
