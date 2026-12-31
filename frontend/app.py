@@ -82,7 +82,7 @@ def render_discover_page(client: MovieAPIClient, user_id: str) -> None:
     st.markdown(
         '<div class="cine-hero">'
         "<h1>🎬 CineMatch Discovery Dashboard</h1>"
-        "<p>Discover movies, explore genres, and get intelligent TF-IDF & Cosine Similarity recommendations.</p>"
+        "<p>Discover trending films, explore genres, and find movies tailored to your taste.</p>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -107,48 +107,26 @@ def render_discover_page(client: MovieAPIClient, user_id: str) -> None:
             )
 
     st.markdown("")
-    chart_col, insight_col = st.columns([3, 2], gap="large")
-    with chart_col:
-        st.subheader("Top Genres in Catalog")
-        if stats["top_genres"]:
-            df_genres = pd.DataFrame(stats["top_genres"])
-            fig = px.bar(
-                df_genres,
-                x="genre",
-                y="count",
-                color="count",
-                color_continuous_scale="Reds",
-                labels={"genre": "Genre", "count": "Movies"},
-            )
-            fig.update_layout(
-                height=300,
-                margin=dict(l=10, r=10, t=15, b=10),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(color="#e2e8f0"),
-                coloraxis_showscale=False,
-            )
-            st.plotly_chart(fig, use_container_width=True)
-
-    with insight_col:
-        st.subheader("Catalog Overview")
-        year_range = (
-            f"{stats['year_min']} – {stats['year_max']}"
-            if stats["year_min"] and stats["year_max"]
-            else "N/A"
+    st.subheader("Top Genres in Catalog")
+    if stats["top_genres"]:
+        df_genres = pd.DataFrame(stats["top_genres"])
+        fig = px.bar(
+            df_genres,
+            x="genre",
+            y="count",
+            color="count",
+            color_continuous_scale="Reds",
+            labels={"genre": "Genre", "count": "Movies"},
         )
-        st.markdown(
-            f"""
-            <div class="detail-box">
-                <p><strong>📅 Release Span:</strong> {year_range}</p>
-                <p><strong>🤖 ML Engine:</strong> Content-Based Filtering</p>
-                <p><strong>📐 Vectorizer:</strong> TF-IDF (1–2 n-grams, L2 norm)</p>
-                <p><strong>📏 Metric:</strong> Cosine Similarity</p>
-                <p><strong>🖼️ Posters:</strong> TMDB API with smart fallback cards</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        fig.update_layout(
+            height=300,
+            margin=dict(l=10, r=10, t=15, b=10),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#e2e8f0"),
+            coloraxis_showscale=False,
         )
+        st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("🔥 Trending Now")
     trending = client.get_trending(limit=5)
@@ -336,7 +314,7 @@ def render_watchlist_page(client: MovieAPIClient, user_id: str) -> None:
     st.markdown(
         '<div class="cine-hero">'
         "<h1>📌 My Personal Watchlist</h1>"
-        f"<p>Saved movies for <strong>{html.escape(user_id)}</strong>. Jump straight to recommendations or remove watched titles.</p>"
+        "<p>Saved movies you want to watch next. Jump straight to similar picks or remove watched titles.</p>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -382,7 +360,7 @@ def render_ratings_page(client: MovieAPIClient, user_id: str) -> None:
     st.markdown(
         '<div class="cine-hero">'
         "<h1>⭐ My Movie Ratings</h1>"
-        f"<p>Personal ratings and reviews recorded by <strong>{html.escape(user_id)}</strong>.</p>"
+        "<p>Your personal movie ratings, reviews, and score breakdown.</p>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -449,10 +427,13 @@ def render_ratings_page(client: MovieAPIClient, user_id: str) -> None:
 
 
 def main() -> None:
-    default_api = get_default_api_url()
+    api_url = get_default_api_url()
+    user_id = "default_user"
+    client = MovieAPIClient(base_url=api_url)
+
     with st.sidebar:
         st.markdown("## 🎬 CineMatch")
-        st.caption("ML Movie Recommendation System")
+        st.caption("Movie Recommendation System")
         st.markdown("---")
 
         pages = [
@@ -468,36 +449,17 @@ def main() -> None:
         )
         st.session_state.nav_page = selected_nav
 
-        st.markdown("---")
-        user_id = st.text_input("Active User Profile", value="default_user").strip() or "default_user"
-        api_url = st.text_input("Backend API URL", value=default_api).strip() or default_api
-
-        client = MovieAPIClient(base_url=api_url)
+    try:
+        health = client.health()
+        backend_ok = health.get("status") == "ok"
+    except BackendAPIError:
         backend_ok = False
-        try:
-            health = client.health()
-            backend_ok = health.get("status") == "ok"
-            st.markdown(
-                f'<div class="status-online">● API Online<br/>'
-                f'{health.get("movies_loaded", 0):,} movies · '
-                f'Model {"ready" if health.get("model_ready") else "loading"}<br/>'
-                f'TMDB Posters: {"Active" if health.get("tmdb_api_configured") else "Fallback cards"}</div>',
-                unsafe_allow_html=True,
-            )
-            st.markdown(f"[Open Swagger API Docs]({api_url}/docs)")
-        except BackendAPIError:
-            st.markdown(
-                '<div class="status-offline">● API Offline<br/>'
-                "Run: <code>uvicorn backend.main:app --reload</code></div>",
-                unsafe_allow_html=True,
-            )
 
     if not backend_ok:
         st.error(
-            f"Unable to connect to the FastAPI backend at `{api_url}`. "
-            "Start the backend server and refresh this page."
+            "Unable to connect to the movie service right now. "
+            "Please make sure the backend server is running and refresh this page."
         )
-        st.code("uvicorn backend.main:app --reload --port 8000", language="bash")
         return
 
     try:

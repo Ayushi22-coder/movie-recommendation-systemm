@@ -181,22 +181,6 @@ CUSTOM_CSS = """
         color: #94a3b8;
         margin-bottom: 0.45rem;
     }
-    .status-online {
-        background: rgba(34, 197, 94, 0.14);
-        border: 1px solid rgba(34, 197, 94, 0.35);
-        color: #86efac;
-        border-radius: 10px;
-        padding: 0.5rem 0.7rem;
-        font-size: 0.8rem;
-    }
-    .status-offline {
-        background: rgba(239, 68, 68, 0.14);
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        color: #fca5a5;
-        border-radius: 10px;
-        padding: 0.5rem 0.7rem;
-        font-size: 0.8rem;
-    }
 </style>
 """
 
